@@ -36,6 +36,7 @@ function M.setup(opts)
         direction = "horizontal",
         side = "after",
         ratio = opts.ratio or 0.55,
+        focus = true,
         layout = { block = {
           flavor = "com.superlogical.terminal.shell",
           label = LABEL,
