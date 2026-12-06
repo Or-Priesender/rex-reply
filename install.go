@@ -39,28 +39,35 @@ func installHook(path, command string, dry bool) error {
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	if strings.Contains(string(data), command) {
-		fmt.Println("ok   Claude Code SessionStart hook is already in", path)
-		return nil
-	}
 	hooks, _ := settings["hooks"].(map[string]any)
 	if hooks == nil {
 		hooks = map[string]any{}
 		settings["hooks"] = hooks
 	}
-	start, _ := hooks["SessionStart"].([]any)
-	hooks["SessionStart"] = append(start, map[string]any{
-		"hooks": []any{map[string]any{"type": "command", "command": command, "timeout": 5}},
-	})
+	var added []string
+	for _, event := range []string{"SessionStart", "Stop"} {
+		groups, _ := hooks[event].([]any)
+		if hasCommand(groups, command) {
+			fmt.Printf("ok   %s hook is already in %s\n", event, path)
+			continue
+		}
+		hooks[event] = append(groups, map[string]any{
+			"hooks": []any{map[string]any{"type": "command", "command": command, "timeout": 5}},
+		})
+		added = append(added, event)
+	}
+	if len(added) == 0 {
+		return nil
+	}
 	if dry {
-		fmt.Printf("add  SessionStart hook %q to %s\n", command, path)
+		fmt.Printf("add  %s hooks %q to %s\n", strings.Join(added, ", "), command, path)
 		return nil
 	}
 	out, err := json.MarshalIndent(settings, "", "  ")
 	if err != nil {
 		return err
 	}
-	if len(data) > 0 {
+	if _, err := os.Stat(path + ".bak-rex-reply"); len(data) > 0 && os.IsNotExist(err) {
 		if err := os.WriteFile(path+".bak-rex-reply", data, 0o644); err != nil {
 			return err
 		}
@@ -71,8 +78,21 @@ func installHook(path, command string, dry bool) error {
 	if err := os.WriteFile(path, append(out, '\n'), 0o644); err != nil {
 		return err
 	}
-	fmt.Println("done SessionStart hook added to", path, "(backup: "+path+".bak-rex-reply)")
+	fmt.Printf("done %s hooks added to %s (backup: %s.bak-rex-reply)\n", strings.Join(added, ", "), path, path)
 	return nil
+}
+
+func hasCommand(groups []any, command string) bool {
+	for _, g := range groups {
+		gm, _ := g.(map[string]any)
+		hs, _ := gm["hooks"].([]any)
+		for _, h := range hs {
+			if hm, _ := h.(map[string]any); hm["command"] == command {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func installRex(dir, bin, key string, dry bool) error {

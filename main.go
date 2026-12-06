@@ -9,11 +9,15 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/Or-Priesender/rex-reply/internal/agent"
+	"github.com/Or-Priesender/rex-reply/internal/prefetch"
 	"github.com/Or-Priesender/rex-reply/internal/rexcli"
 	"github.com/Or-Priesender/rex-reply/internal/state"
 	"github.com/Or-Priesender/rex-reply/internal/transcript"
@@ -29,7 +33,7 @@ Usage:
   rex-reply open [--target BLOCK]   open the answer pane beside a Claude Code pane (default: $REX_BLOCK)
   rex-reply tui --target BLOCK      run the answer session in this terminal
   rex-reply items [--target BLOCK]  print the points found in the last reply, as JSON
-  rex-reply hook                    Claude Code SessionStart hook: remember which session runs in which pane
+  rex-reply hook                    Claude Code hook (SessionStart, Stop): map panes to sessions, prefetch points
   rex-reply install [--dry-run]     add the hook to ~/.claude/settings.json and the Rex key binding
 
 Options for open, tui and items:
@@ -56,6 +60,8 @@ func main() {
 		err = cmdItems(ctx, args)
 	case "hook":
 		cmdHook()
+	case "prefetch":
+		err = cmdPrefetch(ctx, args)
 	case "install":
 		err = cmdInstall(args)
 	case "-h", "--help", "help":
@@ -188,13 +194,15 @@ func cmdItems(ctx context.Context, args []string) error {
 	return enc.Encode(map[string]any{"session": src.SessionID, "items": items})
 }
 
-// cmdHook never fails, so it can never block Claude Code from starting.
+// cmdHook never fails or blocks, so it can never slow down Claude Code.
+// SessionStart and Stop record the pane's session. Stop also starts a background prefetch.
 func cmdHook() {
 	block := os.Getenv("REX_BLOCK")
 	if block == "" || os.Getenv(agent.EnvChild) != "" {
 		return
 	}
 	var in struct {
+		Event          string `json:"hook_event_name"`
 		SessionID      string `json:"session_id"`
 		TranscriptPath string `json:"transcript_path"`
 		Cwd            string `json:"cwd"`
@@ -203,4 +211,32 @@ func cmdHook() {
 		return
 	}
 	_ = state.Save(block, state.Binding{SessionID: in.SessionID, TranscriptPath: in.TranscriptPath, Cwd: in.Cwd})
+	if in.Event != "Stop" {
+		return
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return
+	}
+	cmd := exec.Command(self, "prefetch", "--session", in.SessionID, "--transcript", in.TranscriptPath, "--cwd", in.Cwd)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if cmd.Start() == nil {
+		_ = cmd.Process.Release()
+	}
+}
+
+func cmdPrefetch(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("prefetch", flag.ContinueOnError)
+	session := fs.String("session", "", "")
+	path := fs.String("transcript", "", "")
+	cwd := fs.String("cwd", "", "")
+	model := fs.String("extract-model", env("REX_REPLY_EXTRACT_MODEL", "haiku"), "")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	// The Stop hook can run before the last transcript line is on disk.
+	time.Sleep(300 * time.Millisecond)
+	ctx, cancel := context.WithTimeout(ctx, 50*time.Second)
+	defer cancel()
+	return prefetch.Run(ctx, agent.Config{ExtractModel: *model}, *session, *path, *cwd)
 }

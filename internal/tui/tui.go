@@ -15,6 +15,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/Or-Priesender/rex-reply/internal/agent"
+	"github.com/Or-Priesender/rex-reply/internal/prefetch"
 	"github.com/Or-Priesender/rex-reply/internal/rexcli"
 	"github.com/Or-Priesender/rex-reply/internal/transcript"
 )
@@ -74,6 +75,7 @@ type loadedMsg struct {
 	turn    transcript.Turn
 	items   []agent.Item
 	took    time.Duration
+	cached  bool
 	err     error
 }
 
@@ -152,7 +154,16 @@ func (m *model) load() tea.Cmd {
 		if err != nil {
 			return loadedMsg{err: err}
 		}
-		items, err := agent.Extract(ctx, cfg, src.Cwd, turn)
+		wait, cancel := context.WithTimeout(ctx, 45*time.Second)
+		items, ok := prefetch.Lookup(wait, src.SessionID, turn)
+		cancel()
+		if ok {
+			return loadedMsg{entries: entries, turn: turn, items: items, took: time.Since(start), cached: true}
+		}
+		items, err = agent.Extract(ctx, cfg, src.Cwd, turn)
+		if err == nil {
+			_ = prefetch.Save(src.SessionID, turn, items)
+		}
 		return loadedMsg{entries: entries, turn: turn, items: items, took: time.Since(start), err: err}
 	}
 }
@@ -185,6 +196,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.cursor = 0
 		m.mode = modeList
 		m.status = fmt.Sprintf("Found %d points in %.1fs", len(m.items), msg.took.Seconds())
+		if msg.cached {
+			m.status = fmt.Sprintf("Found %d points (prefetched)", len(m.items))
+		}
 		if len(m.items) == 0 {
 			m.status = "No open points found. Press a to add one from the clipboard, v to read the reply."
 		}

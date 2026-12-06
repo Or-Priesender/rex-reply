@@ -49,7 +49,7 @@ rex config reload
 
 `install` does two things:
 
-- Adds a `SessionStart` hook to `~/.claude/settings.json` (a backup is saved next to it). The hook records which Claude Code session runs in which Rex pane. Restart running sessions, or run `/clear`, so the hook sees them.
+- Adds `SessionStart` and `Stop` hooks to `~/.claude/settings.json` (a backup is saved next to it). They record which Claude Code session runs in which Rex pane. When the agent stops, the hook also finds the points of the reply in the background (prefetch), so the pane opens at once. The hook returns immediately and never slows Claude Code down.
 - Writes `~/.config/rex/rex-reply.lua` and adds one `require` line to `~/.config/rex/init.lua`.
 
 Without the hook, rex-reply uses the newest transcript in the pane's working directory. That is wrong when two sessions run in the same directory.
@@ -106,10 +106,13 @@ cmd+shift+r (rex-reply.lua)
   └─ rex split ─> rex-reply tui --target <agent pane>
                     ├─ pane -> session: SessionStart hook state (~/.local/state/rex-reply)
                     ├─ last turn: ~/.claude/projects/<project>/<session>.jsonl
-                    ├─ points: claude -p --model haiku --json-schema ...
+                    ├─ points: prefetched by the Stop hook (~/.local/state/rex-reply/cache),
+                    │          or claude -p --model haiku --json-schema ... when not ready
                     ├─ discuss: claude -p (side agent, read-only tools)
                     └─ answers: rex send (bracketed paste) -> agent pane
 ```
+
+Prefetch runs one Haiku call per agent reply in a Rex pane, also for replies you do not answer. If you open the pane while a prefetch runs, it waits for that call instead of making a second one.
 
 Each `claude -p` call runs with no MCP servers, skills or settings hooks, so a call to find the points costs a fraction of a cent.
 
