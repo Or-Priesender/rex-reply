@@ -1,0 +1,9 @@
+{"type": "user", "message": {"role": "user", "content": "old prompt"}}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "old reply"}]}}
+{"type": "user", "isMeta": true, "message": {"role": "user", "content": "<local-command-caveat>x</local-command-caveat>"}}
+{"type": "user", "message": {"role": "user", "content": "fix the flaky login test"}}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Looking at the test."}, {"type": "tool_use", "name": "Read", "input": {"file_path": "login_test.go"}}]}}
+{"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": "..."}]}}
+{"type": "assistant", "isSidechain": true, "message": {"role": "assistant", "content": [{"type": "text", "text": "subagent text"}]}}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "I found three ways to fix the flaky login test:\n  1. Retry the request up to 3 times.\n  2. Mock the auth server in the test.\n  3. Increase the timeout from 5s to 30s.\nI'd go with option 2. I also bumped axios to 1.8.0 while I was in there.\nAll other tests pass.\nShould I update the other 12 tests that use the same pattern?"}]}}
+{"type": "cost-state", "sessionId": "x"}

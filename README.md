@@ -1,0 +1,123 @@
+# rex-reply
+
+Answer your Claude Code agent point by point, from a side pane in [Rex](https://www.superlogical.com/rex).
+
+Agents ask several things at once and bury decisions in long replies. Press one key and rex-reply opens beside the agent. It:
+
+1. **Finds the points that need an answer** in the agent's last reply: questions, options, changes it already made, claims, plan steps.
+2. **Suggests answers that fit each point.** For options it uses the options and marks the one the agent recommends. For a change it already made it offers keep / undo. For a claim it offers accept / show proof.
+3. **Lets you discuss a point before you answer.** Press `d` to ask a side agent "why option 2 and not 3?" The main session does not see this chat, so its context stays clean. Press `ctrl+r` and the discussion becomes your answer, which you can edit.
+4. **Pastes all answers into the agent's prompt** in one block. You can edit before you send.
+
+Say the agent replies:
+
+```
+I found three ways to fix the flaky login test:
+  1. Retry the request up to 3 times.
+  2. Mock the auth server in the test.
+  3. Increase the timeout from 5s to 30s.
+I'd go with option 2. I also bumped axios to 1.8.0 while I was in there.
+Should I update the other 12 tests that use the same pattern?
+```
+
+rex-reply shows:
+
+```
+rex-reply  0/3 answered
+
+▸ ○ options  Choose fix for flaky login test
+    I found three ways to fix the flaky login test:
+
+    1 Retry request up to 3 times
+    2 Mock the auth server in test ★ recommended
+    3 Increase timeout from 5s to 30s
+
+  ○ done     Axios bumped to 1.8.0
+  ○ question Update 12 other tests too?
+```
+
+## Install
+
+Needs Go 1.25+, Rex, and Claude Code (`claude` on your `PATH`, signed in).
+
+```sh
+go install github.com/Or-Priesender/rex-reply@latest
+rex-reply install --dry-run   # shows what it will change
+rex-reply install
+rex config reload
+```
+
+`install` does two things:
+
+- Adds a `SessionStart` hook to `~/.claude/settings.json` (a backup is saved next to it). The hook records which Claude Code session runs in which Rex pane. Restart running sessions, or run `/clear`, so the hook sees them.
+- Writes `~/.config/rex/rex-reply.lua` and adds one `require` line to `~/.config/rex/init.lua`.
+
+Without the hook, rex-reply uses the newest transcript in the pane's working directory. That is wrong when two sessions run in the same directory.
+
+## Use
+
+Press `cmd+shift+r` in a Claude Code pane. Press it again to close the side pane.
+
+| Key | Action |
+| --- | --- |
+| `j` / `k` | Move between points |
+| `1`-`9` | Pick a suggested answer |
+| `e` | Write your own answer |
+| `d` | Discuss the point with a side agent |
+| `s` | Skip the point |
+| `a` | Add a point from the clipboard (select text in the agent pane first) |
+| `v` | Read the full reply |
+| `r` | Read the reply again, after the agent wrote more |
+| `enter` | Paste the answers into the agent's prompt, not sent |
+| `ctrl+s` | Paste and send |
+| `y` | Copy the answers to the clipboard |
+| `?` | Help |
+
+In a discussion: `enter` asks, `alt+enter` adds a line, `ctrl+r` turns the discussion into your answer, `esc` goes back.
+
+You can also run it from a shell: `rex-reply open --target <block>`.
+
+## Configure
+
+| Flag | Env | Default | |
+| --- | --- | --- | --- |
+| `--extract-model` | `REX_REPLY_EXTRACT_MODEL` | `haiku` | Finds the points and writes answers from discussions |
+| `--discuss-model` | `REX_REPLY_DISCUSS_MODEL` | `sonnet` | Side discussions |
+| `--fork` | `REX_REPLY_FORK=1` | off | Discuss in a fork of the real session |
+|  | `REX_REPLY_CLAUDE`, `REX_REPLY_REX` | found on `PATH` or in common install paths | Paths to `claude` and `rex`, when the pane cannot find them |
+
+Pass flags from Rex with `args`:
+
+```lua
+require("rex-reply").setup{ bin = "/path/to/rex-reply", key = "cmd+shift+r", args = { "--fork" }, ratio = 0.55 }
+```
+
+### Discussion modes
+
+- **Default:** the side agent gets a text summary of the session (prompts, replies and tool calls, newest 120k characters) and can read files in the project. It is fast and cheap.
+- **`--fork`:** the side agent resumes a fork of the real session (`claude --resume <id> --fork-session`), with the full context, tool results included. It is slower and costs more. rex-reply deletes the fork when you close the pane.
+
+In both modes the side agent can only read files. It cannot edit or run commands.
+
+## How it works
+
+```
+cmd+shift+r (rex-reply.lua)
+  └─ rex split ─> rex-reply tui --target <agent pane>
+                    ├─ pane -> session: SessionStart hook state (~/.local/state/rex-reply)
+                    ├─ last turn: ~/.claude/projects/<project>/<session>.jsonl
+                    ├─ points: claude -p --model haiku --json-schema ...
+                    ├─ discuss: claude -p (side agent, read-only tools)
+                    └─ answers: rex send (bracketed paste) -> agent pane
+```
+
+Each `claude -p` call runs with no MCP servers, skills or settings hooks, so a call to find the points costs a fraction of a cent.
+
+## Limits
+
+- Claude Code only.
+- Clipboard (`a`, `y`) uses `pbpaste` / `pbcopy`, so macOS only.
+
+## License
+
+MIT
