@@ -27,6 +27,9 @@ import (
 //go:embed rex/rex-reply.lua
 var luaModule string
 
+// version is set by the release build.
+var version = "dev"
+
 const usage = `rex-reply answers the last reply of a Claude Code session from a Rex side pane.
 
 Usage:
@@ -34,7 +37,9 @@ Usage:
   rex-reply tui --target BLOCK      run the answer session in this terminal
   rex-reply items [--target BLOCK]  print the points found in the last reply, as JSON
   rex-reply hook                    Claude Code hook (SessionStart, Stop): map panes to sessions, prefetch points
-  rex-reply install [--dry-run]     add the hook to ~/.claude/settings.json and the Rex key binding
+  rex-reply install [--dry-run]     add the Rex key binding (--hooks also adds the Claude Code hooks to settings.json)
+  rex-reply uninstall [--dry-run]   remove the key binding and any hooks in settings.json (--hooks-only: only the hooks)
+  rex-reply version                 print the version
 
 Options for open, tui and items:
   --extract-model  model that finds the points (default haiku, env REX_REPLY_EXTRACT_MODEL)
@@ -64,6 +69,10 @@ func main() {
 		err = cmdPrefetch(ctx, args)
 	case "install":
 		err = cmdInstall(args)
+	case "uninstall":
+		err = cmdUninstall(args)
+	case "version", "--version":
+		fmt.Println(version)
 	case "-h", "--help", "help":
 		fmt.Print(usage)
 	default:

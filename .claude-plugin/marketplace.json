@@ -1,0 +1,14 @@
+{
+  "name": "rex-reply",
+  "owner": {
+    "name": "Or Priesender"
+  },
+  "plugins": [
+    {
+      "name": "rex-reply",
+      "source": "./",
+      "description": "Answer Claude Code replies point by point from a Rex side pane."
+    }
+  ],
+  "description": "Answer Claude Code replies point by point from a Rex side pane"
+}

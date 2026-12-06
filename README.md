@@ -38,21 +38,49 @@ rex-reply  0/3 answered
 
 ## Install
 
-Needs Go 1.25+, Rex, and Claude Code (`claude` on your `PATH`, signed in).
+Needs Rex and Claude Code (signed in). Three steps:
+
+**1. The binary**
 
 ```sh
+brew install --cask Or-Priesender/tap/rex-reply
+# or, with Go 1.25+:
 go install github.com/Or-Priesender/rex-reply@latest
+```
+
+**2. The Claude Code plugin** (adds the hooks)
+
+```
+/plugin marketplace add Or-Priesender/rex-reply
+/plugin install rex-reply@rex-reply
+```
+
+**3. The Rex key binding**
+
+```sh
 rex-reply install --dry-run   # shows what it will change
 rex-reply install
 rex config reload
 ```
 
-`install` does two things:
+`rex-reply install` writes `~/.config/rex/rex-reply.lua`, adds one `require` line to `~/.config/rex/init.lua`, and checks that it can find `claude` and `rex`.
 
-- Adds `SessionStart` and `Stop` hooks to `~/.claude/settings.json` (a backup is saved next to it). They record which Claude Code session runs in which Rex pane. When the agent stops, the hook also finds the points of the reply in the background (prefetch), so the pane opens at once. The hook returns immediately and never slows Claude Code down.
-- Writes `~/.config/rex/rex-reply.lua` and adds one `require` line to `~/.config/rex/init.lua`.
+The plugin's `SessionStart` and `Stop` hooks record which Claude Code session runs in which Rex pane. When the agent stops, the hook also finds the points of the reply in the background (prefetch), so the pane opens at once. The hook returns immediately, and does nothing outside Rex or when the binary is not installed.
 
-Without the hook, rex-reply uses the newest transcript in the pane's working directory. That is wrong when two sessions run in the same directory.
+Without the plugin, run `rex-reply install --hooks` to put the same hooks in `~/.claude/settings.json` (a backup is saved next to it). Without any hook, rex-reply uses the newest transcript in the pane's working directory, which is wrong when two sessions run in the same directory.
+
+### Uninstall
+
+```
+/plugin uninstall rex-reply@rex-reply
+```
+
+```sh
+rex-reply uninstall     # removes the key binding and any hooks in settings.json
+brew uninstall --cask rex-reply
+```
+
+If you move from `install --hooks` to the plugin, run `rex-reply uninstall --hooks-only`, so the hooks do not run twice.
 
 ## Use
 
@@ -120,6 +148,10 @@ Each `claude -p` call runs with no MCP servers, skills or settings hooks, so a c
 
 - Claude Code only.
 - Clipboard (`a`, `y`) uses `pbpaste` / `pbcopy`, so macOS only.
+
+## Release
+
+Push a `v*` tag. The release workflow runs GoReleaser, which builds macOS and Linux binaries, publishes a GitHub release, and updates the cask in `Or-Priesender/homebrew-tap`. It needs a `HOMEBREW_TAP_GITHUB_TOKEN` secret that can push to the tap repo. Bump `version` in `.claude-plugin/plugin.json` with each release.
 
 ## License
 
